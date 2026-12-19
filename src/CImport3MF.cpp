@@ -94,6 +94,7 @@ read(CFile &file)
 
   //---
 
+  currentParent_ = nullptr;
   currentObject_ = nullptr;
 
   if (! readModel((*pf).second))
@@ -273,7 +274,7 @@ readBuild(CXMLTag *tag)
     const auto &name1 = tag1->getName();
 
     if (name1 == "item") {
-      if (! readItem(tag1))
+      if (! readBuildItem(tag1))
         return false;
     }
     else {
@@ -367,7 +368,10 @@ readObject(CXMLTag *tag)
 
   scene_->addObject(currentObject_);
 
-  pobject_->addChild(currentObject_);
+  if (currentParent_)
+    currentParent_->addChild(currentObject_);
+  else
+    pobject_->addChild(currentObject_);
 
   ++objectCount_;
 
@@ -520,8 +524,19 @@ readTriangles(CXMLTag *tag)
     const auto &name1 = tag1->getName();
 
     if      (name1 == "triangle") {
-      int v1 = -1, v2 = -1, v3 = -1;
-      int pid = -1, p1 = -1, p2 = -1, p3 = -1;
+      struct Data {
+        int         v1  { -1 };
+        int         v2  { -1 };
+        int         v3  { -1 };
+        int         pid { -1 };
+        int         p1  { -1 };
+        int         p2  { -1 };
+        int         p3  { -1 };
+        std::string face_property;
+        std::string paint_color;
+      };
+
+      Data data;
 
       const auto &options1 = tag1->getOptions();
 
@@ -534,34 +549,38 @@ readTriangles(CXMLTag *tag)
         const auto &opt_value = option1->getValue();
 
         if      (opt_name == "v1") {
-          if (! CStrUtil::toInteger(opt_value, &v1))
+          if (! CStrUtil::toInteger(opt_value, &data.v1))
             return false;
         }
         else if (opt_name == "v2") {
-          if (! CStrUtil::toInteger(opt_value, &v2))
+          if (! CStrUtil::toInteger(opt_value, &data.v2))
             return false;
         }
         else if (opt_name == "v3") {
-          if (! CStrUtil::toInteger(opt_value, &v3))
+          if (! CStrUtil::toInteger(opt_value, &data.v3))
             return false;
         }
         else if (opt_name == "pid") {
-          if (! CStrUtil::toInteger(opt_value, &pid))
+          if (! CStrUtil::toInteger(opt_value, &data.pid))
             return false;
         }
         else if (opt_name == "p1") {
-          if (! CStrUtil::toInteger(opt_value, &p1))
+          if (! CStrUtil::toInteger(opt_value, &data.p1))
             return false;
         }
         else if (opt_name == "p2") {
-          if (! CStrUtil::toInteger(opt_value, &p2))
+          if (! CStrUtil::toInteger(opt_value, &data.p2))
             return false;
         }
         else if (opt_name == "p3") {
-          if (! CStrUtil::toInteger(opt_value, &p3))
+          if (! CStrUtil::toInteger(opt_value, &data.p3))
             return false;
         }
+        else if (opt_name == "face_property") {
+          data.face_property = opt_value;
+        }
         else if (opt_name == "paint_color") {
+          data.paint_color = opt_value;
         }
         else {
           std::cerr << "Unknown " << tag1->getName() << " option '" + opt_name + "'\n";
@@ -569,14 +588,14 @@ readTriangles(CXMLTag *tag)
       }
 
       if (isDebug())
-        std::cerr << "Triangle: " << v1 << " " << v2 << " " << v3 << "\n";
+        std::cerr << "Triangle: " << data.v1 << " " << data.v2 << " " << data.v3 << "\n";
 
-      auto faceInd = currentObject_->addITriangle(uint(v1), uint(v2), uint(v3));
+      auto faceInd = currentObject_->addITriangle(uint(data.v1), uint(data.v2), uint(data.v3));
 
-      if (pid > 0) {
-        auto *resource = getResource(pid);
+      if (data.pid > 0) {
+        auto *resource = getResource(data.pid);
         if (! resource) {
-          std::cerr << "Resource " << pid << " not found\n";
+          std::cerr << "Resource " << data.pid << " not found\n";
           return false;
         }
 
@@ -585,15 +604,15 @@ readTriangles(CXMLTag *tag)
 
           auto nc = colorGroup->colors.size();
 
-          if      (p1 >= 0 && p2 >= 0 && p3>= 0) {
-            if (p1 < int(nc) && p2 < int(nc) && p3< int(nc)) {
-              auto c1 = colorGroup->colors[p1];
-              auto c2 = colorGroup->colors[p2];
-              auto c3 = colorGroup->colors[p3];
+          if      (data.p1 >= 0 && data.p2 >= 0 && data.p3 >= 0) {
+            if (data.p1 < int(nc) && data.p2 < int(nc) && data.p3 < int(nc)) {
+              auto c1 = colorGroup->colors[data.p1];
+              auto c2 = colorGroup->colors[data.p2];
+              auto c3 = colorGroup->colors[data.p3];
 
-              auto *pv1 = currentObject_->getVertexP(uint(v1));
-              auto *pv2 = currentObject_->getVertexP(uint(v2));
-              auto *pv3 = currentObject_->getVertexP(uint(v3));
+              auto *pv1 = currentObject_->getVertexP(uint(data.v1));
+              auto *pv2 = currentObject_->getVertexP(uint(data.v2));
+              auto *pv3 = currentObject_->getVertexP(uint(data.v3));
 
               pv1->setColor(c1);
               pv2->setColor(c2);
@@ -602,9 +621,9 @@ readTriangles(CXMLTag *tag)
             else
               std::cerr << "Invalid color index\n";
           }
-          else if (p1 >= 0) {
-            if (p1 < int(nc)) {
-              auto c = colorGroup->colors[p1];
+          else if (data.p1 >= 0) {
+            if (data.p1 < int(nc)) {
+              auto c = colorGroup->colors[data.p1];
 
               currentObject_->setFaceColor(faceInd, c);
             }
@@ -621,13 +640,13 @@ readTriangles(CXMLTag *tag)
 
           face->setDiffuseTexture(textureGroup->geomTexture);
 
-          if (p1 >= 0 && p2 >= 0 && p3 >= 0) {
+          if (data.p1 >= 0 && data.p2 >= 0 && data.p3 >= 0) {
             auto np = textureGroup->points.size();
 
-            if (p1 < int(np) && p2 < int(np) && p3< int(np)) {
-              auto tp1 = textureGroup->points[p1];
-              auto tp2 = textureGroup->points[p2];
-              auto tp3 = textureGroup->points[p3];
+            if (data.p1 < int(np) && data.p2 < int(np) && data.p3 < int(np)) {
+              auto tp1 = textureGroup->points[data.p1];
+              auto tp2 = textureGroup->points[data.p2];
+              auto tp3 = textureGroup->points[data.p3];
 
               std::vector<CPoint2D> points = { tp1, tp2, tp3 };
 
@@ -755,9 +774,14 @@ readComponent(CXMLTag *tag)
       return false;
 //std::cerr << "Component Path '" << filename << "'\n";
 
+    CGeomObject3D *currentParent = nullptr;
     CGeomObject3D *currentObject = nullptr;
 
+    // save current object and parent (set current object to null)
     std::swap(currentObject_, currentObject);
+    std::swap(currentParent_, currentParent_);
+
+    currentParent_ = currentObject;
 
     if (! readModel((*pf).second))
       return false;
@@ -765,7 +789,9 @@ readComponent(CXMLTag *tag)
     if (currentObject_)
       currentObject_->transform(data.transform);
 
+    // restore current object and parent
     std::swap(currentObject_, currentObject);
+    std::swap(currentParent_, currentParent);
   }
 
   return true;
@@ -1395,15 +1421,16 @@ readMetallic(CXMLTag *tag)
 
 bool
 CImport3MF::
-readItem(CXMLTag *tag)
+readBuildItem(CXMLTag *tag)
 {
   const auto &options = tag->getOptions();
 
   auto num_options = tag->getNumOptions();
 
   struct Data {
-    int       objectid  { -1 };
-    CMatrix3D transform { CMatrix3D::identity() };
+    int         objectid  { -1 };
+    CMatrix3D   transform { CMatrix3D::identity() };
+    std::string uuid;
   };
 
   Data data;
@@ -1441,6 +1468,7 @@ readItem(CXMLTag *tag)
     else if (opt_name == "printable") {
     }
     else if (opt_name == "p:UUID") {
+      data.uuid = opt_value;
     }
     else {
       std::cerr << "Unknown " << tag->getName() << " option '" + opt_name + "'\n";
@@ -1453,7 +1481,7 @@ readItem(CXMLTag *tag)
 
   auto *object = (*po).second;
 
-  object->transform(data.transform);
+  object->transform(data.transform, /*hier*/true);
 
   return true;
 }
@@ -1502,6 +1530,22 @@ extractFiles(const std::string &path)
       }
     }
     else if (CStrUtil::endsWith(filename, ".rels")) {
+      // skip
+    }
+    else if (CStrUtil::endsWith(filename, ".config")) {
+      // skip
+    }
+    else if (CStrUtil::endsWith(filename, "plate_1.png") ||
+             CStrUtil::endsWith(filename, "plate_1_small.png") ||
+             CStrUtil::endsWith(filename, "plate_no_light_1.png") ||
+             CStrUtil::endsWith(filename, "pick_1.png") ||
+             CStrUtil::endsWith(filename, "plate_1.png")) {
+      // skip
+    }
+    else if (CStrUtil::endsWith(filename, "plate_1.json")) {
+      // skip
+    }
+    else if (CStrUtil::endsWith(filename, "custom_gcode_per_layer.xml")) {
       // skip
     }
     else if (CStrUtil::endsWith(filename, "[Content_Types].xml")) {

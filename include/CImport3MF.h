@@ -60,7 +60,7 @@ class CImport3MF : public CImportBase {
   bool readMulti(CXMLTag *);
   bool readMetallicDisplayProperties(CXMLTag *);
   bool readMetallic(CXMLTag *);
-  bool readItem(CXMLTag *);
+  bool readBuildItem(CXMLTag *);
 
   bool extractFiles(const std::string &path);
 
@@ -105,6 +105,7 @@ class CImport3MF : public CImportBase {
 
   FileData fileData_;
 
+  CGeomObject3D* currentParent_ { nullptr };
   CGeomObject3D* currentObject_ { nullptr };
   uint           objectCount_   { 0 };
 
